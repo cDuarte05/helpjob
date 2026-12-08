@@ -8,6 +8,10 @@ O painel consulta, independentemente do Gmail, os murais públicos de Sezzle, Ag
 
 Alertas do LinkedIn, Indeed e InfoJobs continuam chegando via Gmail. A busca direta tem a cobertura das fontes listadas no painel e não consulta o índice completo desses portais. O deduplicador usa o identificador de cada fonte, e um anúncio republicado por outra fonte pode aparecer duas vezes.
 
+## Usar o painel
+
+A busca aceita cargo, empresa, tecnologia, localidade ou fonte. Combine a busca com os filtros de origem e de candidatura. Em **Gerenciar candidatura**, registre sua inscrição e, se houver, o link de acompanhamento. A seção **Monitoramento** mostra quando o Gmail e as fontes diretas foram consultados.
+
 ## Rodar localmente
 
 Requer Node.js 20 ou superior.
