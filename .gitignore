@@ -1,0 +1,10 @@
+node_modules/
+.wrangler/
+.env*
+.dev.vars*
+!.dev.vars.example
+*.sqlite*
+*.pdf
+*.tex
+credentials*.json
+client_secret*.json
