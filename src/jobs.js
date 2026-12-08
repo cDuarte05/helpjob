@@ -34,7 +34,7 @@ export function classify(title, context, extras = '') {
  const onsite = /\b(presencial|on.site|onsite)\b/.test(data);
  const remote = /\b(remoto|remota|remote|home office)\b/.test(data) && !hybrid && !onsite;
  const support = /\b(suporte|help\s?desk|service desk|technical support|support (?:analyst|engineer|specialist))\b/.test(name);
- const dev = /\b(desenvolvedor\w*|developer|engenheir[oa] de software|software engineer|programador\w*|back[ -]?end|full[ -]?stack|trainee (?:em |de )?(?:ti|tecnologia|software))\b/.test(name);
+ const dev = /\b(desenvolvedor\w*|developer|dev|engenheir[oa] de software|software engineer|programador\w*|back[ -]?end|full[ -]?stack|trainee (?:em |de )?(?:ti|tecnologia|software))\b/.test(name);
  const entry = /\b(junior|jr|trainee|entry[ -]level|graduate)\b/.test(data);
  if (!(support && remote) && !(dev && !support && entry && (remote || local))) return null;
  const keywords = ['C#', '.NET', 'Node.js', 'Back-end', 'Full stack', 'Inglês', ...extras.split(',')]

@@ -1,6 +1,12 @@
 # HelpJob
 
-Assistente pessoal que lê alertas do Gmail, encontra vagas com regras simples, registra oportunidades no painel e envia links pelo Telegram. A primeira versão não precisa de IA.
+Assistente pessoal que lê alertas do Gmail e consulta fontes públicas de vagas, encontra oportunidades com regras simples, registra os resultados no painel e envia links pelo Telegram. O fluxo não precisa de IA.
+
+## Busca direta
+
+O painel consulta, independentemente do Gmail, os murais públicos de Sezzle, Agibank, Inter, EBANX, AB InBev e VTEX pela [API do Greenhouse](https://docs.greenhouse.io/job-board.html) e os anúncios verificados e abertos da comunidade [Backend Brasil](https://github.com/backend-br/vagas) pela API de issues do GitHub. O cron alterna entre as fontes, consultando uma a cada 15 minutos. O botão **Consultar próxima fonte** permite iniciar uma consulta avulsa. **Fontes de busca direta** mostra o resultado mais recente de cada fonte.
+
+Alertas do LinkedIn, Indeed e InfoJobs continuam chegando via Gmail. A busca direta tem a cobertura das fontes listadas no painel e não consulta o índice completo desses portais. O deduplicador usa o identificador de cada fonte, e um anúncio republicado por outra fonte pode aparecer duas vezes.
 
 ## Rodar localmente
 
@@ -30,7 +36,7 @@ Crie um bot no `@BotFather` e envie `/start` ao novo bot pelo seu chat privado. 
 
 ## Hospedar com o computador desligado
 
-O projeto usa [Workers Free](https://developers.cloudflare.com/workers/platform/limits/) e [D1](https://developers.cloudflare.com/d1/platform/pricing/). O cron está configurado para rodar a cada 15 minutos. O plano gratuito tem limites de CPU e subconsultas por execução, então a frequência e o tamanho dos lotes devem ser confirmados com os alertas reais.
+O projeto usa [Workers Free](https://developers.cloudflare.com/workers/platform/limits/) e [D1](https://developers.cloudflare.com/d1/platform/pricing/). O Gmail e a busca direta têm cron próprio a cada 15 minutos. O plano gratuito tem limites de CPU e subconsultas por execução, então as consultas rodam em lotes.
 
 ```powershell
 npx wrangler login

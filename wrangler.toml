@@ -3,7 +3,7 @@ main = "src/worker.js"
 compatibility_date = "2026-05-01"
 
 [triggers]
-crons = ["*/15 * * * *"]
+crons = ["*/15 * * * *", "7,22,37,52 * * * *"]
 
 [vars]
 GMAIL_LABEL = "HelpJob"
