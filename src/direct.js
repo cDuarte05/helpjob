@@ -1,4 +1,5 @@
 import { classify } from './jobs.js';
+import { boardEndpoint, boardJob, jobicyAvailability, nextBoardCursor } from './boards.js';
 
 export const sources = [
  { id: 'sezzle', name: 'Sezzle', provider: 'greenhouse' },
@@ -7,18 +8,25 @@ export const sources = [
  { id: 'inter', name: 'Inter', provider: 'greenhouse' },
  { id: 'ebanx', name: 'EBANX', provider: 'greenhouse' },
  { id: 'abinbev', name: 'AB InBev', provider: 'greenhouse' },
- { id: 'vtex', name: 'VTEX', provider: 'greenhouse' }
+ { id: 'vtex', name: 'VTEX', provider: 'greenhouse' },
+ { id: 'jobicy', name: 'Jobicy', provider: 'jobicy' },
+ { id: 'himalayas-dev', name: 'Himalayas · Desenvolvimento', provider: 'himalayas', query: 'software developer' },
+ { id: 'himalayas-support', name: 'Himalayas · Suporte', provider: 'himalayas', query: 'technical support' }
 ];
 
+const isJobBoard = source => ['jobicy', 'himalayas'].includes(source.provider);
 const ghMaxAge = 45 * 86400 * 1000;
 const eligibleRegion = /\b(brasil|brazil|latam|am[eé]rica latina|latin america|worldwide|anywhere in the world|global remote|campinas|curitiba|sumar[eé]|valinhos|vinhedo|hortol[aâ]ndia|paul[ií]nia|indaiatuba|pinhais|colombo|arauc[aá]ria|s[aã]o jos[eé] dos pinhais|campo largo)\b/i;
 
 export function sourceUrl(source) {
+ if (source.provider === 'jobicy') return 'https://jobicy.com/jobs';
+ if (source.provider === 'himalayas') return 'https://himalayas.app/jobs';
  return source.provider === 'github'
   ? 'https://github.com/' + source.id + '/issues?q=is%3Aissue+is%3Aopen+label%3Averificada'
   : 'https://job-boards.greenhouse.io/' + source.id;
 }
-function endpoint(source, now) {
+function endpoint(source, now, cursor) {
+ if (isJobBoard(source)) return boardEndpoint(source, cursor);
  if (source.provider === 'greenhouse') {
   return 'https://boards-api.greenhouse.io/v1/boards/' + source.id + '/jobs';
  }
@@ -66,8 +74,8 @@ export function directJobs(source, payload, extras = '', now = Date.now()) {
  const jobs = new Map();
  for (const row of rows) {
   if (!row || typeof row !== 'object') continue;
-  const job = source.provider === 'github'
-   ? githubJob(row, source, extras, now)
+  const job = isJobBoard(source) ? boardJob(row, source, extras, now)
+   : source.provider === 'github' ? githubJob(row, source, extras, now)
    : greenhouseJob(row, source, extras);
   if (job) jobs.set(job.id, job);
  }
@@ -86,19 +94,47 @@ export async function synchronizeDirect(env) {
   const current = await db.prepare("SELECT value FROM state WHERE key='direct-cursor'").first('value');
   const index = (Number(current) || 0) % sources.length;
   const source = sources[index];
-  let report;
+  const cursorKey = 'board-cursor:' + source.id;
+  const cursor = isJobBoard(source)
+   ? await db.prepare('SELECT value FROM state WHERE key=?').bind(cursorKey).first('value') || '' : '';
+  let report, nextPage;
   try {
-   const response = await fetch(endpoint(source, now), {
+   const response = await fetch(endpoint(source, now, cursor), {
     headers: { Accept: 'application/json', 'User-Agent': 'HelpJob vacancy monitor' },
     signal: AbortSignal.timeout(10_000)
    });
-   if (!response.ok) throw Error('Fonte pública: HTTP ' + response.status);
-   report = directJobs(source, await response.json(), env.EXTRA_KEYWORDS, now);
+   if (!response.ok) {
+    if (response.status === 400 && cursor) nextPage = '';
+    throw Error('Fonte pública: HTTP ' + response.status);
+   }
+   const payload = await response.json();
+   report = directJobs(source, payload, env.EXTRA_KEYWORDS, now);
+   if (isJobBoard(source)) nextPage = nextBoardCursor(source, cursor, payload);
   } catch { report = null; }
 
-  const writes = (report?.jobs || []).map(job => db.prepare(
-   "INSERT OR IGNORE INTO jobs (id,title,company,location,model,source,url,reason,keywords,discovered_at,channel) VALUES (?,?,?,?,?,?,?,?,?,?,'direct')"
-  ).bind(job.id, job.title, job.company, job.location, job.model, job.source, job.url, job.reason, JSON.stringify(job.keywords), now));
+  const writes = [];
+  for (const job of report?.jobs || []) {
+   const values = [job.id, job.title, job.company, job.location, job.model, job.source, job.url, job.reason, JSON.stringify(job.keywords), now];
+   if (isJobBoard(source)) {
+    writes.push(db.prepare(
+     "INSERT INTO jobs (id,title,company,location,model,source,url,reason,keywords,discovered_at,channel,expires_at) " +
+     "SELECT ?,?,?,?,?,?,?,?,?,?,'direct',? WHERE NOT EXISTS (SELECT 1 FROM jobs " +
+     "WHERE id<>? AND company<>'Não informada' AND lower(trim(company))=lower(trim(?)) " +
+     "AND lower(trim(title))=lower(trim(?)) AND model='Remoto' AND unavailable=0 AND (expires_at IS NULL OR expires_at>?)) " +
+     "ON CONFLICT(id) DO UPDATE SET expires_at=excluded.expires_at"
+    ).bind(...values, job.expiresAt, job.id, job.company, job.title, now));
+   } else {
+    writes.push(db.prepare(
+     "INSERT OR IGNORE INTO jobs (id,title,company,location,model,source,url,reason,keywords,discovered_at,channel) VALUES (?,?,?,?,?,?,?,?,?,?,'direct')"
+    ).bind(...values));
+   }
+  }
+  if (source.provider === 'jobicy') {
+   try { writes.push(...await jobicyAvailability(db, now)); } catch { /* Check again on the next rotation. */ }
+  }
+  if (typeof nextPage === 'string') writes.push(db.prepare(
+   "INSERT INTO state VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value"
+  ).bind(cursorKey, nextPage));
   writes.push(db.prepare(
    'INSERT INTO direct_checks VALUES (?,?,?,?,?) ON CONFLICT(source_id) DO UPDATE SET checked_at=excluded.checked_at,status=excluded.status,listings=excluded.listings,matches=excluded.matches'
   ).bind(source.id, now, report ? 'ok' : 'error', report?.listings ?? 0, report?.jobs.length ?? 0));

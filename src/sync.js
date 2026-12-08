@@ -62,7 +62,9 @@ export async function synchronize(env) {
 export async function notify(env) {
  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return;
  const db = env.DB;
- const { results } = await db.prepare("SELECT * FROM jobs WHERE telegram='pending' ORDER BY discovered_at DESC LIMIT 4").all();
+ const { results } = await db.prepare(
+  "SELECT * FROM jobs WHERE telegram='pending' AND unavailable=0 AND (expires_at IS NULL OR expires_at>?) ORDER BY discovered_at DESC LIMIT 4"
+ ).bind(Date.now()).all();
  for (const job of results) {
   const claim = await db.prepare("UPDATE jobs SET telegram='sending' WHERE id=? AND telegram='pending'").bind(job.id).run();
   if (!claim.meta.changes) continue;

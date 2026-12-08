@@ -1,6 +1,6 @@
 import { notify, synchronize } from './sync.js';
 import { synchronizeDirect } from './direct.js';
-import { filterUrl, jobFilters, pageSize, panel, readFilters } from './panel.js';
+import { filterUrl, jobFilters, pageSize, panel, readFilters, visibleJob } from './panel.js';
 
 const headers = {
  'Cache-Control': 'no-store',
@@ -59,14 +59,15 @@ export default {
   }
   if (request.method !== 'GET' || url.pathname !== '/') return new Response('Página não encontrada.', { status: 404, headers });
   const filters = readFilters(url.searchParams);
-  const { where, bindings } = jobFilters(filters);
+  const now = Date.now();
+  const { where, bindings } = jobFilters(filters, now);
   const jobsQuery = env.DB.prepare('SELECT * FROM jobs' + where + ' ORDER BY discovered_at DESC, id LIMIT ? OFFSET ?')
    .bind(...bindings, pageSize + 1, filters.page * pageSize);
   const countQuery = env.DB.prepare('SELECT COUNT(*) AS total FROM jobs' + where);
   const [list, total, stats, lastSync, checks] = await Promise.all([
    jobsQuery.all(),
-   (bindings.length ? countQuery.bind(...bindings) : countQuery).first('total'),
-   env.DB.prepare("SELECT COUNT(*) AS total, SUM(channel='direct') AS direct, SUM(channel='gmail') AS gmail, SUM(applied=1) AS applied FROM jobs").first(),
+   countQuery.bind(...bindings).first('total'),
+   env.DB.prepare("SELECT COUNT(*) AS total, SUM(channel='direct') AS direct, SUM(channel='gmail') AS gmail, SUM(applied=1) AS applied FROM jobs WHERE " + visibleJob).bind(now).first(),
    env.DB.prepare("SELECT value FROM state WHERE key='last-sync'").first('value'),
    env.DB.prepare('SELECT * FROM direct_checks').all()
   ]);

@@ -6,6 +6,8 @@ Assistente pessoal que lê alertas do Gmail e consulta fontes públicas de vagas
 
 O painel consulta, independentemente do Gmail, os murais públicos de Sezzle, Agibank, Inter, EBANX, AB InBev e VTEX pela [API do Greenhouse](https://docs.greenhouse.io/job-board.html) e os anúncios verificados e abertos da comunidade [Backend Brasil](https://github.com/backend-br/vagas) pela API de issues do GitHub. O cron alterna entre as fontes, consultando uma a cada 15 minutos. O botão **Consultar próxima fonte** permite iniciar uma consulta avulsa. **Fontes de busca direta** mostra o resultado mais recente de cada fonte.
 
+Também consulta as APIs públicas dos portais [Jobicy](https://jobicy.com/jobs-rss-feed) e [Himalayas](https://himalayas.app/api) para desenvolvimento e suporte técnico remotos acessíveis do Brasil. As consultas avançam página por página e os links voltam aos portais. Quando o provedor informa expiração ou fechamento, a vaga deixa a lista ativa e o registro de candidatura pode ser mantido no painel.
+
 Alertas do LinkedIn, Indeed e InfoJobs continuam chegando via Gmail. A busca direta tem a cobertura das fontes listadas no painel e não consulta o índice completo desses portais. O deduplicador usa o identificador de cada fonte, e um anúncio republicado por outra fonte pode aparecer duas vezes.
 
 ## Usar o painel

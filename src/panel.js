@@ -9,6 +9,7 @@ const formatDate = value => date.format(Number(value));
 const channels = [['', 'Todas as origens'], ['direct', 'Busca direta'], ['gmail', 'Gmail']];
 const stages = [['', 'Todas as etapas'], ['open', 'A considerar'], ['applied', 'Candidatei-me']];
 export const pageSize = 18;
+export const visibleJob = '(applied=1 OR (unavailable=0 AND (expires_at IS NULL OR expires_at>?)))';
 
 export function readFilters(params) {
  const channel = params.get('canal');
@@ -31,9 +32,9 @@ export function filterUrl(filters, optional = {}) {
  const query = params.toString();
  return query ? '/?' + query : '/';
 }
-export function jobFilters(filters) {
- const terms = [];
- const bindings = [];
+export function jobFilters(filters, now) {
+ const terms = [visibleJob];
+ const bindings = [now];
  if (filters.channel) {
   terms.push('channel=?');
   bindings.push(filters.channel);
@@ -56,16 +57,17 @@ function options(list, current) {
 function card(job, filters) {
  const tags = JSON.parse(job.keywords);
  const company = job.company === 'Não informada' ? 'Empresa não informada' : job.company;
+ const inactive = job.unavailable || (job.expires_at !== null && job.expires_at <= Date.now());
  return `<article class="job">
   <div class="job-top"><span class="badge ${job.channel === 'direct' ? 'direct' : 'mail'}">${job.channel === 'direct' ? 'Busca direta' : 'Gmail'} · ${escape(job.source)}</span>
   <span class="stage ${job.applied ? 'applied' : ''}">${job.applied ? 'Candidatura registrada' : 'A considerar'}</span></div>
-  <h3><a href="${escape(job.url)}" target="_blank" rel="noopener noreferrer">${escape(job.title)}</a></h3>
+  <h3>${inactive ? escape(job.title) : '<a href="' + escape(job.url) + '" target="_blank" rel="noopener noreferrer">' + escape(job.title) + '</a>'}</h3>
   <p class="company">${escape(company)}</p>
   <ul class="facts"><li>${escape(job.model)}</li><li>${escape(job.location)}</li></ul>
   <p class="reason">${escape(job.reason)}</p>
   ${tags.length ? '<ul class="tags" aria-label="Palavras-chave">' + tags.map(term => '<li>' + escape(term) + '</li>').join('') + '</ul>' : ''}
   <div class="job-actions">
-   <a class="button secondary" href="${escape(job.url)}" target="_blank" rel="noopener noreferrer">Abrir vaga</a>
+   ${inactive ? '<span class="stage">Vaga encerrada</span>' : '<a class="button secondary" href="' + escape(job.url) + '" target="_blank" rel="noopener noreferrer">Abrir vaga</a>'}
    ${job.tracking ? '<a class="text-link" href="' + escape(job.tracking) + '" target="_blank" rel="noopener noreferrer">Acompanhar</a>' : ''}
   </div>
   <details class="track" ${job.applied ? 'open' : ''}>
