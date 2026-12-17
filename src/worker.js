@@ -54,6 +54,7 @@ export default {
    const report = await synchronizePortals(env);
    const messages = {
     'unconfigured': 'A busca nos portais está aguardando a chave do JSearch.',
+    'waiting': 'A próxima rodada nos portais começa automaticamente no horário programado.',
     'already-checked': 'O horário de busca atual já foi usado. A próxima consulta roda automaticamente.',
     'ok': 'JSearch: ' + report.listings + ' anúncios consultados e ' + report.matches + ' vagas compatíveis.',
     'error': 'Não foi possível consultar o JSearch neste horário.'

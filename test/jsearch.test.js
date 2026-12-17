@@ -4,11 +4,16 @@ import { planPortalSearch, readPortalResults } from '../src/jsearch.js';
 
 const now = Date.parse('2026-12-17T12:00:00Z');
 
-test('planeja seis consultas diárias por cargo e localidade', () => {
+test('planeja quatro consultas diárias respeitando as seis páginas gratuitas por dia', () => {
  const first = Date.parse('2026-12-17T00:00:00Z');
- const plans = Array.from({ length: 6 }, (_, index) => planPortalSearch(first + index * 4 * 3600_000));
- assert.equal(new Set(plans.map(plan => plan.slot)).size, 6);
- assert.equal(new Set(plans.map(plan => plan.search)).size, 6);
+ const plans = [];
+ for (const day of [0, 1]) {
+  const daily = Array.from({ length: 6 }, (_, index) => planPortalSearch(first + (day * 24 + index * 4) * 3600_000)).filter(Boolean);
+  assert.equal(daily.length, 4);
+  assert.equal(new Set(daily.map(plan => plan.slot)).size, 4);
+  assert.deepEqual(daily.map(plan => plan.pages), [2, 1, 1, 2]);
+  plans.push(...daily);
+ }
  for (const term of ['Campinas', 'Curitiba', 'desenvolvedor júnior remoto', 'suporte técnico remoto']) {
   assert.ok(plans.some(plan => plan.search.includes(term)));
  }

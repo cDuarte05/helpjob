@@ -2,14 +2,6 @@ import { classify, jobLink } from './jobs.js';
 
 export const portalCron = '19 */4 * * *';
 export const portalCheckId = 'jsearch';
-const searches = [
- 'desenvolvedor júnior em Campinas SP',
- 'desenvolvedor júnior em Curitiba PR',
- 'suporte técnico remoto no Brasil',
- 'software engineer junior remoto Brasil',
- 'desenvolvedor júnior remoto no Brasil',
- 'service desk remoto Brasil'
-];
 const dayMs = 86400_000;
 const slotMs = dayMs / 6;
 const fields = [
@@ -20,7 +12,18 @@ const fields = [
 
 export function planPortalSearch(now) {
  const slot = Math.floor(now / slotMs);
- return { slot, search: searches[slot % searches.length] };
+ const day = Math.floor(now / dayMs);
+ const alternate = day % 2 === 1;
+ const searches = [
+  { search: 'desenvolvedor júnior em ' + (alternate ? 'Campinas SP' : 'Curitiba PR'), pages: 2 },
+  null,
+  { search: alternate ? 'suporte técnico remoto no Brasil' : 'service desk remoto Brasil', pages: 1 },
+  { search: alternate ? 'software engineer junior remoto Brasil' : 'front-end júnior remoto no Brasil', pages: 1 },
+  { search: 'desenvolvedor júnior remoto no Brasil', pages: 2 },
+  null
+ ];
+ const search = searches[slot % searches.length];
+ return search ? { slot, ...search } : null;
 }
 
 function partnerJobLink(raw) {
@@ -81,14 +84,15 @@ export async function synchronizePortals(env, now = Date.now()) {
  if (!env.JSEARCH_API_KEY?.trim()) return { status: 'unconfigured' };
  const db = env.DB;
  const plan = planPortalSearch(now);
+ if (!plan) return { status: 'waiting' };
  const claim = await db.prepare(
   "INSERT INTO state VALUES ('jsearch-slot',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE CAST(state.value AS INTEGER) < ?"
  ).bind(String(plan.slot), plan.slot).run();
  if (!claim.meta.changes) return { status: 'already-checked' };
 
  const query = new URLSearchParams({
-  query: plan.search, country: 'br', language: 'pt',
-  date_posted: 'week', num_pages: '1', fields: fields.join(',')
+  query: plan.search, country: 'br',
+  date_posted: 'week', num_pages: String(plan.pages), fields: fields.join(',')
  });
  let report;
  try {
