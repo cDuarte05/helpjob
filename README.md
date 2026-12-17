@@ -16,6 +16,10 @@ São quatro consultas por dia. As buscas regionais e a busca geral de desenvolvi
 
 O HelpJob também procura alertas de remetentes conhecidos desses portais mesmo se o marcador não for aplicado. Em **Monitoramento**, o botão **Consultar Gmail agora** permite buscar uma página de alertas. Se o Gmail pedir nova autorização, o painel mostra o aviso. Em **Salvar uma vaga pelo link**, é possível registrar uma vaga manualmente e evitar duplicatas pelo identificador original.
 
+### Fontes adicionais para LinkedIn e InfoJobs
+
+Ative separadamente os planos **Basic** do [Real-Time LinkedIn Data](https://app.openwebninja.com/api/realtime-linkedin-data/pricing) e do [Real-Time Web Search](https://app.openwebninja.com/api/realtime-web-search/pricing). O HelpJob usa o segredo `JSEARCH_API_KEY` da mesma conta OpenWeb Ninja nos dois produtos. A API dedicada pesquisa anúncios do LinkedIn. Para o InfoJobs Brasil, a busca web usa resultados indexados e aceita somente links de vagas individuais do portal ou do Pandapé. A frequência é de uma consulta por fonte a cada oito horas, até 93 consultas por fonte em 31 dias. O botão **Consultar fontes adicionais** usa a consulta do horário vigente. Os resultados passam pelos mesmos filtros e pelo mesmo envio por Telegram, com deduplicação pelo identificador da vaga.
+
 ## Usar o painel
 
 A busca aceita cargo, empresa, tecnologia, localidade ou fonte. Combine a busca com os filtros de origem e de candidatura. Em **Gerenciar candidatura**, registre sua inscrição e, se houver, o link de acompanhamento. A seção **Monitoramento** mostra quando o Gmail e as fontes diretas foram consultados.

@@ -52,7 +52,7 @@ function readTimestamp(row) {
  return Number.isFinite(parsed) ? parsed : null;
 }
 
-export function readPortalResults(payload, extras = '', now = Date.now()) {
+export function readPortalResults(payload, extras = '', now = Date.now(), source) {
  const rows = Array.isArray(payload?.data) ? payload.data : payload?.data?.jobs;
  if (!Array.isArray(rows)) throw Error('Formato inesperado do JSearch.');
  const jobs = new Map();
@@ -62,7 +62,8 @@ export function readPortalResults(payload, extras = '', now = Date.now()) {
   if (row.job_country && !/^(BR|Brasil|Brazil)$/i.test(row.job_country)) continue;
   const options = Array.isArray(row.apply_options) ? row.apply_options : [];
   const links = [row.job_apply_link, ...options.map(option => option?.apply_link)];
-  const link = links.map(jobLink).find(Boolean) || links.map(partnerJobLink).find(Boolean);
+  const link = links.map(jobLink).find(candidate => candidate && (!source || candidate.source === source))
+   || (!source && links.map(partnerJobLink).find(Boolean));
   if (!link) continue;
   const publishedAt = readTimestamp(row);
   if (publishedAt !== null && (publishedAt < now - 7 * dayMs || publishedAt > now + dayMs)) continue;
@@ -106,13 +107,17 @@ export async function synchronizePortals(env, now = Date.now()) {
   console.warn('JSearch:', /^JSearch HTTP \d{3}$/.test(error.message) ? error.message : 'falha na resposta');
  }
 
+ return recordPortalCheck(db, portalCheckId, now, report);
+}
+
+export async function recordPortalCheck(db, sourceId, now, report, status = report ? 'ok' : 'error') {
  const writes = (report?.jobs || []).map(job => db.prepare(
   "INSERT INTO jobs (id,title,company,location,model,source,url,reason,keywords,discovered_at,channel,published_at) " +
   "VALUES (?,?,?,?,?,?,?,?,?,?,'direct',?) ON CONFLICT(id) DO UPDATE SET published_at=COALESCE(jobs.published_at,excluded.published_at)"
  ).bind(job.id, job.title, job.company, job.location, job.model, job.source, job.url, job.reason, JSON.stringify(job.keywords), now, job.publishedAt));
  writes.push(db.prepare(
   'INSERT INTO direct_checks VALUES (?,?,?,?,?) ON CONFLICT(source_id) DO UPDATE SET checked_at=excluded.checked_at,status=excluded.status,listings=excluded.listings,matches=excluded.matches'
- ).bind(portalCheckId, now, report ? 'ok' : 'error', report?.listings ?? 0, report?.jobs.length ?? 0));
+ ).bind(sourceId, now, report ? 'ok' : 'error', report?.listings ?? 0, report?.jobs.length ?? 0));
  await db.batch(writes);
- return { status: report ? 'ok' : 'error', listings: report?.listings ?? 0, matches: report?.jobs.length ?? 0 };
+ return { status, listings: report?.listings ?? 0, matches: report?.jobs.length ?? 0 };
 }

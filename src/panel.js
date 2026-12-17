@@ -1,5 +1,6 @@
 import { sourceUrl, sources } from './direct.js';
 import { portalCheckId } from './jsearch.js';
+import { additionalPortals } from './portal-sources.js';
 
 const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
 const number = new Intl.NumberFormat('pt-BR');
@@ -154,6 +155,10 @@ export function panel({ jobs, total, stats, lastSync, gmailError, checks, filter
       + '</p><form method="post" action="/portals"><button>Consultar portais agora</button></form>'
       : '<p class="source-status">Aguardando configuração da chave gratuita.</p>'}
     </details>
+    ${portalsEnabled ? '<details class="track" open><summary>LinkedIn e InfoJobs · fontes adicionais</summary><ul class="facts">'
+     + additionalPortals.map(source => '<li class="source-status">' + escape(source.name + ' · '
+      + sourceStatus(checks.find(item => item.source_id === source.id))[1]) + '</li>').join('')
+     + '</ul><form method="post" action="/portal-sources"><button>Consultar fontes adicionais</button></form></details>' : ''}
     <div class="track"><form method="post" action="/gmail"><button>Consultar Gmail agora</button></form></div>
     <details class="track"><summary>Salvar uma vaga pelo link</summary>
      <div class="job-actions">

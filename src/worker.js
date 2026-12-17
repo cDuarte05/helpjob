@@ -2,6 +2,7 @@ import { notify, synchronize } from './sync.js';
 import { synchronizeDirect } from './direct.js';
 import { jobLink } from './jobs.js';
 import { portalCron, synchronizePortals } from './jsearch.js';
+import { additionalPortalCron, synchronizeAdditionalPortals } from './portal-sources.js';
 import { filterUrl, jobFilters, pageSize, panel, readFilters, visibleJob } from './panel.js';
 
 const headers = {
@@ -61,6 +62,21 @@ export default {
    };
    if (report.status === 'ok') await notify(env);
    return new Response(null, { status: 303, headers: { ...headers, Location: filterUrl({ channel: 'direct' }, { consulta: messages[report.status] }) } });
+  }
+  if (request.method === 'POST' && url.pathname === '/portal-sources') {
+   if (request.headers.get('Origin') !== url.origin) return new Response('Origem inválida.', { status: 403, headers });
+   const reports = await synchronizeAdditionalPortals(env);
+   if (reports.some(report => report.status === 'ok')) await notify(env);
+   const statuses = {
+    'already-checked': 'horário já consultado',
+    subscription: 'verifique a ativação do plano Basic',
+    quota: 'cota do provedor atingida',
+    error: 'fonte indisponível nesta tentativa'
+   };
+   const message = reports.map(report => report.name.split(' · ')[0] + ': '
+    + (report.status === 'ok' ? report.matches + ' de ' + report.listings + ' compatíveis' : statuses[report.status])).join(' | ')
+    || 'Configure a chave do OpenWeb Ninja.';
+   return new Response(null, { status: 303, headers: { ...headers, Location: filterUrl({ channel: 'direct' }, { consulta: message }) } });
   }
   if (request.method === 'POST' && url.pathname === '/import') {
    if (request.headers.get('Origin') !== url.origin) return new Response('Origem inválida.', { status: 403, headers });
@@ -127,6 +143,7 @@ export default {
  async scheduled(event, env) {
   try {
    if (event.cron === portalCron) await synchronizePortals(env, event.scheduledTime);
+   else if (event.cron === additionalPortalCron) await synchronizeAdditionalPortals(env, event.scheduledTime);
    else if (event.cron === '7,22,37,52 * * * *') await synchronizeDirect(env);
    else await synchronize(env);
   }
