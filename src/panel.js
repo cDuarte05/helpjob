@@ -1,5 +1,5 @@
 import { sourceUrl, sources } from './direct.js';
-import { portals } from './jsearch.js';
+import { portalCheckId } from './jsearch.js';
 
 const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
 const number = new Intl.NumberFormat('pt-BR');
@@ -149,11 +149,9 @@ export function panel({ jobs, total, stats, lastSync, gmailError, checks, filter
       ? 'Última consulta ao Gmail em ' + escape(formatDate(lastSync)) : 'Aguardando a primeira consulta ao Gmail'}</dd></div>
     <div><dt>Busca direta</dt><dd>${latestDirect ? 'Última consulta em ' + escape(formatDate(latestDirect)) : 'Aguardando a primeira consulta'}</dd></div></dl>
     <details class="sources" open><summary>Fontes de busca direta</summary><ul>${sourceRows(checks)}</ul></details>
-    <details class="track" open><summary>LinkedIn, Indeed e InfoJobs via JSearch</summary>
-     ${portalsEnabled ? '<ul class="facts">' + portals.map(portal => {
-      const check = checks.find(item => item.source_id === portal.id);
-      return '<li class="source-status">' + escape(portal.name + ' · ' + sourceStatus(check)[1]) + '</li>';
-     }).join('') + '</ul><form method="post" action="/portals"><button>Consultar portais agora</button></form>'
+    <details class="track" open><summary>LinkedIn, Indeed, InfoJobs e outras fontes via JSearch</summary>
+     ${portalsEnabled ? '<p class="source-status">' + escape(sourceStatus(checks.find(item => item.source_id === portalCheckId))[1])
+      + '</p><form method="post" action="/portals"><button>Consultar portais agora</button></form>'
       : '<p class="source-status">Aguardando configuração da chave gratuita.</p>'}
     </details>
     <div class="track"><form method="post" action="/gmail"><button>Consultar Gmail agora</button></form></div>

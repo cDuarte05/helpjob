@@ -10,7 +10,7 @@ Também consulta as APIs públicas dos portais [Jobicy](https://jobicy.com/jobs-
 
 ### LinkedIn, Indeed e InfoJobs sem e-mail
 
-Ative o plano Free do [JSearch](https://www.openwebninja.com/api/jsearch) e configure a chave `JSEARCH_API_KEY` como segredo do Worker. O HelpJob consulta o índice público de empregos, com busca para o Brasil e janela de sete dias. A consulta favorece um portal por vez e só inclui anúncios com link reconhecido daquele portal. A cobertura depende dos anúncios que o provedor indexa.
+Ative o plano Free do [JSearch](https://www.openwebninja.com/api/jsearch) e configure a chave `JSEARCH_API_KEY` como segredo do Worker. O HelpJob consulta o índice público de empregos para o Brasil e alterna entre buscas de desenvolvimento júnior remoto, desenvolvimento júnior na região de Campinas e Curitiba, e suporte remoto. A busca usa uma janela de sete dias e aproveita links do LinkedIn, Indeed, InfoJobs, Gupy, Sólides e Glassdoor na mesma consulta. A cobertura depende dos anúncios que o provedor indexa.
 
 São até seis consultas de uma página por dia e 186 em um mês de 31 dias, abaixo das 200 consultas mensais do plano gratuito. O botão **Consultar portais agora** usa a consulta do horário vigente se ela ainda estiver disponível. O HelpJob filtra as oportunidades e usa o identificador do portal para evitar repetir avisos, inclusive quando o anúncio já chegou por e-mail. O histórico é privado e não inclui cópias da descrição.
 

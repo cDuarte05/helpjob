@@ -55,8 +55,8 @@ export default {
    const messages = {
     'unconfigured': 'A busca nos portais está aguardando a chave do JSearch.',
     'already-checked': 'O horário de busca atual já foi usado. A próxima consulta roda automaticamente.',
-    'ok': report.portal + ': ' + report.matches + ' vaga(s) compatível(is) encontradas.',
-    'error': report.portal + ': não foi possível consultar o JSearch neste horário.'
+    'ok': 'JSearch: ' + report.listings + ' anúncios consultados e ' + report.matches + ' vagas compatíveis.',
+    'error': 'Não foi possível consultar o JSearch neste horário.'
    };
    if (report.status === 'ok') await notify(env);
    return new Response(null, { status: 303, headers: { ...headers, Location: filterUrl({ channel: 'direct' }, { consulta: messages[report.status] }) } });

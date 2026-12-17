@@ -1,10 +1,14 @@
 import { classify, jobLink } from './jobs.js';
 
 export const portalCron = '19 */4 * * *';
-export const portals = [
- { id: 'jsearch-linkedin', name: 'LinkedIn' },
- { id: 'jsearch-indeed', name: 'Indeed' },
- { id: 'jsearch-infojobs', name: 'InfoJobs' }
+export const portalCheckId = 'jsearch';
+const searches = [
+ 'desenvolvedor júnior em Campinas SP',
+ 'desenvolvedor júnior em Curitiba PR',
+ 'suporte técnico remoto no Brasil',
+ 'software engineer junior remoto Brasil',
+ 'desenvolvedor júnior remoto no Brasil',
+ 'service desk remoto Brasil'
 ];
 const dayMs = 86400_000;
 const slotMs = dayMs / 6;
@@ -16,17 +20,25 @@ const fields = [
 
 export function planPortalSearch(now) {
  const slot = Math.floor(now / slotMs);
- const day = Math.floor(now / dayMs);
- const portal = portals[slot % portals.length];
- const secondRound = slot % 6 >= 3;
- const support = secondRound && (day + slot % portals.length) % 3 === 0;
- const place = (day + slot % portals.length) % 2 === 0 ? 'Campinas SP' : 'Curitiba PR';
- const tech = ['.NET C#', 'Node.js', 'backend full stack'][day % 3];
- const remote = !secondRound || support;
- const search = support ? 'suporte técnico remoto no Brasil'
-  : remote ? 'desenvolvedor júnior ' + tech + ' remoto no Brasil'
-  : 'desenvolvedor júnior ' + tech + ' em ' + place;
- return { slot, portal, search, remote };
+ return { slot, search: searches[slot % searches.length] };
+}
+
+function partnerJobLink(raw) {
+ let url;
+ try { url = new URL(raw); } catch { return null; }
+ if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
+ const { hostname, pathname } = url;
+ const gupy = /^[a-z0-9-]+\.gupy\.io$/i.test(hostname) && /^\/jobs\/(\d+)\/?$/.exec(pathname);
+ if (gupy) return { id: 'Gupy:' + gupy[1], source: 'Gupy', url: url.origin + '/jobs/' + gupy[1] };
+ const solides = hostname === 'vagas.solides.com.br' && /^\/vaga\/(\d+)\/?$/.exec(pathname);
+ if (solides) return { id: 'Sólides:' + solides[1], source: 'Sólides', url: url.origin + '/vaga/' + solides[1] };
+ const glassdoor = /^(?:www\.)?glassdoor\.com\.br$/.test(hostname) && /^\/job-listing\/[^/]+\.htm$/.test(pathname);
+ if (glassdoor) {
+  const listingId = url.searchParams.get('jl');
+  const id = /^\d+$/.test(listingId || '') ? listingId : pathname.toLowerCase();
+  return { id: 'Glassdoor:' + id, source: 'Glassdoor', url: url.origin + pathname + (/^\d+$/.test(listingId || '') ? '?jl=' + listingId : '') };
+ }
+ return null;
 }
 
 function readTimestamp(row) {
@@ -37,7 +49,7 @@ function readTimestamp(row) {
  return Number.isFinite(parsed) ? parsed : null;
 }
 
-export function readPortalResults(payload, target, extras = '', now = Date.now()) {
+export function readPortalResults(payload, extras = '', now = Date.now()) {
  const rows = Array.isArray(payload?.data) ? payload.data : payload?.data?.jobs;
  if (!Array.isArray(rows)) throw Error('Formato inesperado do JSearch.');
  const jobs = new Map();
@@ -46,8 +58,8 @@ export function readPortalResults(payload, target, extras = '', now = Date.now()
   if (!title || title.length > 180) continue;
   if (row.job_country && !/^(BR|Brasil|Brazil)$/i.test(row.job_country)) continue;
   const options = Array.isArray(row.apply_options) ? row.apply_options : [];
-  const links = [row.job_apply_link, ...options.map(option => option?.apply_link)].map(jobLink);
-  const link = links.find(candidate => candidate?.source === target.name);
+  const links = [row.job_apply_link, ...options.map(option => option?.apply_link)];
+  const link = links.map(jobLink).find(Boolean) || links.map(partnerJobLink).find(Boolean);
   if (!link) continue;
   const publishedAt = readTimestamp(row);
   if (publishedAt !== null && (publishedAt < now - 7 * dayMs || publishedAt > now + dayMs)) continue;
@@ -75,10 +87,9 @@ export async function synchronizePortals(env, now = Date.now()) {
  if (!claim.meta.changes) return { status: 'already-checked' };
 
  const query = new URLSearchParams({
-  query: plan.search + ' via ' + plan.portal.name, country: 'br', language: 'pt',
+  query: plan.search, country: 'br', language: 'pt',
   date_posted: 'week', num_pages: '1', fields: fields.join(',')
  });
- if (plan.remote) query.set('work_from_home', 'true');
  let report;
  try {
   const response = await fetch('https://api.openwebninja.com/jsearch/search-v2?' + query, {
@@ -86,9 +97,9 @@ export async function synchronizePortals(env, now = Date.now()) {
    signal: AbortSignal.timeout(60_000)
   });
   if (!response.ok) throw Error('JSearch HTTP ' + response.status);
-  report = readPortalResults(await response.json(), plan.portal, env.EXTRA_KEYWORDS, now);
+  report = readPortalResults(await response.json(), env.EXTRA_KEYWORDS, now);
  } catch (error) {
-  console.warn('JSearch:', plan.portal.id, /^JSearch HTTP \d{3}$/.test(error.message) ? error.message : 'falha na resposta');
+  console.warn('JSearch:', /^JSearch HTTP \d{3}$/.test(error.message) ? error.message : 'falha na resposta');
  }
 
  const writes = (report?.jobs || []).map(job => db.prepare(
@@ -97,7 +108,7 @@ export async function synchronizePortals(env, now = Date.now()) {
  ).bind(job.id, job.title, job.company, job.location, job.model, job.source, job.url, job.reason, JSON.stringify(job.keywords), now, job.publishedAt));
  writes.push(db.prepare(
   'INSERT INTO direct_checks VALUES (?,?,?,?,?) ON CONFLICT(source_id) DO UPDATE SET checked_at=excluded.checked_at,status=excluded.status,listings=excluded.listings,matches=excluded.matches'
- ).bind(plan.portal.id, now, report ? 'ok' : 'error', report?.listings ?? 0, report?.jobs.length ?? 0));
+ ).bind(portalCheckId, now, report ? 'ok' : 'error', report?.listings ?? 0, report?.jobs.length ?? 0));
  await db.batch(writes);
- return { status: report ? 'ok' : 'error', portal: plan.portal.name, matches: report?.jobs.length ?? 0 };
+ return { status: report ? 'ok' : 'error', listings: report?.listings ?? 0, matches: report?.jobs.length ?? 0 };
 }

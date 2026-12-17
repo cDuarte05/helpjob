@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { planPortalSearch, portals, readPortalResults } from '../src/jsearch.js';
+import { planPortalSearch, readPortalResults } from '../src/jsearch.js';
 
 const now = Date.parse('2026-12-17T12:00:00Z');
 
-test('planeja seis horários diários e consulta cada portal duas vezes', () => {
+test('planeja seis consultas diárias por cargo e localidade', () => {
  const first = Date.parse('2026-12-17T00:00:00Z');
  const plans = Array.from({ length: 6 }, (_, index) => planPortalSearch(first + index * 4 * 3600_000));
- assert.deepEqual(plans.map(plan => plan.portal.name), ['LinkedIn', 'Indeed', 'InfoJobs', 'LinkedIn', 'Indeed', 'InfoJobs']);
  assert.equal(new Set(plans.map(plan => plan.slot)).size, 6);
- assert.equal(plans.filter(plan => plan.search.includes('suporte técnico')).length, 1);
+ assert.equal(new Set(plans.map(plan => plan.search)).size, 6);
+ for (const term of ['Campinas', 'Curitiba', 'desenvolvedor júnior remoto', 'suporte técnico remoto']) {
+  assert.ok(plans.some(plan => plan.search.includes(term)));
+ }
+ assert.ok(plans.every(plan => !/via (LinkedIn|Indeed|InfoJobs)/.test(plan.search)));
 });
 
 test('valida anúncios pelos links do portal e usa a data que o provedor informa', () => {
@@ -22,17 +25,22 @@ test('valida anúncios pelos links do portal e usa a data que o provedor informa
    { apply_link: 'https://www.infojobs.com.br/vaga-de-desenvolvedor__123.aspx' }
   ]
  };
- for (const portal of portals) {
-  const { jobs } = readPortalResults({ data: { jobs: [
-   listing, listing,
-   { ...listing, job_country: 'US' },
-   { ...listing, job_posted_at_datetime_utc: '2026-12-01T00:00:00Z' },
-   { ...listing, job_title: 'Desenvolvedor Sênior' },
-   { ...listing, job_apply_link: 'https://fake.example/123', apply_options: [] }
-  ] } }, portal, '', now);
-  assert.equal(jobs.length, 1);
-  assert.equal(jobs[0].source, portal.name);
-  assert.equal(jobs[0].publishedAt, Date.parse('2026-12-16T12:00:00Z'));
- }
- assert.throws(() => readPortalResults({ error: true }, portals[0]));
+ const { jobs } = readPortalResults({ data: { jobs: [
+  listing, listing,
+  { ...listing, job_apply_link: listing.apply_options[0].apply_link, apply_options: [] },
+  { ...listing, job_apply_link: listing.apply_options[1].apply_link, apply_options: [] },
+  { ...listing, job_apply_link: 'https://empresa.gupy.io/jobs/123?ref=google', apply_options: [] },
+  { ...listing, job_apply_link: 'https://vagas.solides.com.br/vaga/951388', apply_options: [] },
+  { ...listing, job_apply_link: 'https://www.glassdoor.com.br/job-listing/desenvolvedor-junior.htm?jl=42930566&ref=google', apply_options: [] },
+  { ...listing, job_country: 'US' },
+  { ...listing, job_posted_at_datetime_utc: '2026-12-01T00:00:00Z' },
+  { ...listing, job_title: 'Desenvolvedor Sênior' },
+  { ...listing, job_apply_link: 'https://gupy.io.fake.example/jobs/123', apply_options: [] },
+  { ...listing, job_apply_link: 'https://vagas.solides.com.br/vagas', apply_options: [] }
+ ] } }, '', now);
+ assert.deepEqual(jobs.map(job => job.source), ['LinkedIn', 'Indeed', 'InfoJobs', 'Gupy', 'Sólides', 'Glassdoor']);
+ assert.ok(jobs.every(job => job.publishedAt === Date.parse('2026-12-16T12:00:00Z')));
+ assert.equal(jobs[3].url, 'https://empresa.gupy.io/jobs/123');
+ assert.equal(jobs[5].url, 'https://www.glassdoor.com.br/job-listing/desenvolvedor-junior.htm?jl=42930566');
+ assert.throws(() => readPortalResults({ error: true }));
 });
