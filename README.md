@@ -10,6 +10,8 @@ Também consulta as APIs públicas dos portais [Jobicy](https://jobicy.com/jobs-
 
 Alertas do LinkedIn, Indeed e InfoJobs continuam chegando via Gmail. A busca direta tem a cobertura das fontes listadas no painel e não consulta o índice completo desses portais. O deduplicador usa o identificador de cada fonte, e um anúncio republicado por outra fonte pode aparecer duas vezes.
 
+O HelpJob também procura alertas de remetentes conhecidos desses portais mesmo se o marcador não for aplicado. Em **Monitoramento**, o botão **Consultar Gmail agora** permite buscar uma página de alertas. Se o Gmail pedir nova autorização, o painel mostra o aviso. Em **Salvar uma vaga pelo link**, é possível registrar uma vaga manualmente e evitar duplicatas pelo identificador original.
+
 ## Usar o painel
 
 A busca aceita cargo, empresa, tecnologia, localidade ou fonte. Combine a busca com os filtros de origem e de candidatura. Em **Gerenciar candidatura**, registre sua inscrição e, se houver, o link de acompanhamento. A seção **Monitoramento** mostra quando o Gmail e as fontes diretas foram consultados.

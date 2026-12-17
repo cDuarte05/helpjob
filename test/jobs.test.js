@@ -1,6 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classify, jobLink, vacancies } from '../src/jobs.js';
+import { alertQuery } from '../src/gmail.js';
+
+test('reconhece links de alertas do LinkedIn e do Indeed sem seguir redirecionamentos', () => {
+ assert.equal(jobLink('https://www.linkedin.com/jobs/search/?currentJobId=123').id, 'LinkedIn:123');
+ assert.equal(jobLink('https://www.linkedin.com/jobs/search/?currentJobId=abc'), null);
+ assert.equal(jobLink('https://br.indeed.com/m/viewjob?jk=abc123').url, 'https://br.indeed.com/viewjob?jk=abc123');
+ assert.equal(jobLink('https://not-indeed.com/m/viewjob?jk=abc123'), null);
+ const query = alertQuery(123, 'HelpJob');
+ assert.ok(query.startsWith('after:123 {label:HelpJob '));
+ assert.match(query, /from:jobalerts-noreply@linkedin\.com/);
+ assert.match(query, /from:no-reply@indeed\.com/);
+});
 
 test('canonicaliza variações da mesma vaga e rejeita domínios parecidos', () => {
  const url = 'https://www.linkedin.com/jobs/view/123/';

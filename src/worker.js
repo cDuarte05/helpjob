@@ -1,5 +1,6 @@
 import { notify, synchronize } from './sync.js';
 import { synchronizeDirect } from './direct.js';
+import { jobLink } from './jobs.js';
 import { filterUrl, jobFilters, pageSize, panel, readFilters, visibleJob } from './panel.js';
 
 const headers = {
@@ -39,6 +40,35 @@ export default {
     : report.source + ': a fonte não respondeu nesta tentativa.';
    return new Response(null, { status: 303, headers: { ...headers, Location: '/?canal=direct&consulta=' + encodeURIComponent(message) } });
   }
+  if (request.method === 'POST' && url.pathname === '/gmail') {
+   if (request.headers.get('Origin') !== url.origin) return new Response('Origem inválida.', { status: 403, headers });
+   let message = 'Consulta do Gmail solicitada. Confira o horário em Monitoramento.';
+   try { await synchronize(env); }
+   catch { message = 'A consulta ao Gmail falhou. Confira o aviso em Monitoramento.'; }
+   await notify(env);
+   return new Response(null, { status: 303, headers: { ...headers, Location: filterUrl({ channel: 'gmail' }, { consulta: message }) } });
+  }
+  if (request.method === 'POST' && url.pathname === '/import') {
+   if (request.headers.get('Origin') !== url.origin) return new Response('Origem inválida.', { status: 403, headers });
+   if (!(request.headers.get('Content-Type') || '').startsWith('application/x-www-form-urlencoded')) {
+    return new Response('Formato inválido.', { status: 415, headers });
+   }
+   const body = await request.text();
+   if (body.length > 8000) return new Response('Formulário muito grande.', { status: 413, headers });
+   const form = new URLSearchParams(body);
+   const job = jobLink(form.get('url'));
+   const title = form.get('title')?.trim() || '';
+   const company = form.get('company')?.trim() || 'Não informada';
+   let message = 'Informe o cargo e um link de vaga do LinkedIn, Indeed ou InfoJobs.';
+   if (job && title && title.length <= 180 && company.length <= 100) {
+    const added = await env.DB.prepare(
+     "INSERT OR IGNORE INTO jobs (id,title,company,location,model,source,url,reason,keywords,discovered_at,channel,telegram) VALUES (?,?,?,?,?,?,?,?,?,?,'manual','manual')"
+    ).bind(job.id, title, company, 'Não informada', 'Não informado', job.source, job.url, 'Vaga adicionada por você.', '[]', Date.now()).run();
+    message = added.meta.changes ? 'Vaga salva no painel.' : 'Essa vaga já está no painel.';
+    return new Response(null, { status: 303, headers: { ...headers, Location: filterUrl({ query: job.source }, { consulta: message }) } });
+   }
+   return new Response(null, { status: 303, headers: { ...headers, Location: filterUrl({}, { consulta: message }) } });
+  }
   if (request.method === 'POST' && url.pathname === '/application') {
    if (request.headers.get('Origin') !== url.origin) return new Response('Origem inválida.', { status: 403, headers });
    if (!(request.headers.get('Content-Type') || '').startsWith('application/x-www-form-urlencoded')) {
@@ -64,15 +94,16 @@ export default {
   const jobsQuery = env.DB.prepare('SELECT * FROM jobs' + where + ' ORDER BY discovered_at DESC, id LIMIT ? OFFSET ?')
    .bind(...bindings, pageSize + 1, filters.page * pageSize);
   const countQuery = env.DB.prepare('SELECT COUNT(*) AS total FROM jobs' + where);
-  const [list, total, stats, lastSync, checks] = await Promise.all([
+  const [list, total, stats, lastSync, gmailError, checks] = await Promise.all([
    jobsQuery.all(),
    countQuery.bind(...bindings).first('total'),
    env.DB.prepare("SELECT COUNT(*) AS total, SUM(channel='direct') AS direct, SUM(channel='gmail') AS gmail, SUM(applied=1) AS applied FROM jobs WHERE " + visibleJob).bind(now).first(),
    env.DB.prepare("SELECT value FROM state WHERE key='last-sync'").first('value'),
+   env.DB.prepare("SELECT value FROM state WHERE key='gmail-error'").first('value'),
    env.DB.prepare('SELECT * FROM direct_checks').all()
   ]);
   return new Response(panel({
-   jobs: list.results, total, stats, lastSync, checks: checks.results, filters,
+   jobs: list.results, total, stats, lastSync, gmailError, checks: checks.results, filters,
    result: url.searchParams.get('consulta')?.slice(0, 180), saved: url.searchParams.get('salvo') === '1'
   }), {
    headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' }

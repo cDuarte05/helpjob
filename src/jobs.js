@@ -1,6 +1,6 @@
 const portals = {
  'linkedin.com': ['LinkedIn', /^\/(?:comm\/)?jobs\/(?:view|collections\/[^/]+\/view)\/(?:[^/]*-)?(\d+)\/?$/i],
- 'indeed.com': ['Indeed', /^\/(?:viewjob|rc\/clk|pagead\/clk)\/?$/i],
+ 'indeed.com': ['Indeed', /^\/(?:viewjob|m\/viewjob|rc\/clk|pagead\/clk|company\/[^/]+\/jobs\/[^/]+)\/?$/i],
  'infojobs.com.br': ['InfoJobs', /__([0-9]+)\.aspx$/i]
 };
 export function jobLink(raw) {
@@ -11,10 +11,12 @@ export function jobLink(raw) {
  for (const [domain, [source, path]] of Object.entries(portals)) {
   if (host !== domain && !host.endsWith('.' + domain)) continue;
   const match = path.exec(url.pathname);
+  const searchId = source === 'LinkedIn' && /^\/(?:comm\/)?jobs\/(?:search|collections\/[^/]+)\/?$/i.test(url.pathname)
+   ? url.searchParams.get('currentJobId') : null;
   const ref = source === 'Indeed'
    ? (url.searchParams.get('jk') || url.searchParams.get('vjk'))
-   : match?.[1];
-  if (!match || !ref || !/^[a-z0-9]+$/i.test(ref)) return null;
+   : match?.[1] || searchId;
+  if ((!match && !searchId) || !ref || !(source === 'Indeed' ? /^[a-z0-9]+$/i : /^\d+$/).test(ref)) return null;
   const canonical = source === 'LinkedIn' ? 'https://www.linkedin.com/jobs/view/' + ref + '/'
    : source === 'Indeed' ? url.origin + '/viewjob?jk=' + ref
    : url.origin + url.pathname;
@@ -58,7 +60,9 @@ export function vacancies(anchors, subject, extras) {
  for (const { job, text, context = '' } of linked) {
   const caption = text.trim().replace(/\s+/g, ' ');
   const generic = !caption || /^(ver|veja|apply|view|saiba|acesse|confira|candidat|https:)/i.test(caption);
-  const [title, inlineCompany] = (generic && single ? subject : caption).split(/\s+(?:na|at|em)\s+/i);
+  if (generic && !single) continue;
+  const candidate = (generic ? subject : caption).replace(/^\s*(?:vaga de|job opening:|job alert:)\s*/i, '').trim();
+  const [title, inlineCompany] = candidate.split(/\s+(?:na|at)\s+/i, 2);
   if (!title || title.length > 180) continue;
   const match = classify(title, context, extras);
   if (!match) continue;

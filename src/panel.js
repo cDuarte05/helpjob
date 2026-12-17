@@ -6,7 +6,8 @@ const escape = value => String(value).replace(/[&<>"']/g, char => ({
  '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
 })[char]);
 const formatDate = value => date.format(Number(value));
-const channels = [['', 'Todas as origens'], ['direct', 'Busca direta'], ['gmail', 'Gmail']];
+const channels = [['', 'Todas as origens'], ['direct', 'Busca direta'], ['gmail', 'Gmail'], ['manual', 'Adicionadas por mim']];
+const channelNames = Object.fromEntries(channels);
 const stages = [['', 'Todas as etapas'], ['open', 'A considerar'], ['applied', 'Candidatei-me']];
 export const pageSize = 18;
 export const visibleJob = '(applied=1 OR (unavailable=0 AND (expires_at IS NULL OR expires_at>?)))';
@@ -59,7 +60,7 @@ function card(job, filters) {
  const company = job.company === 'Não informada' ? 'Empresa não informada' : job.company;
  const inactive = job.unavailable || (job.expires_at !== null && job.expires_at <= Date.now());
  return `<article class="job">
-  <div class="job-top"><span class="badge ${job.channel === 'direct' ? 'direct' : 'mail'}">${job.channel === 'direct' ? 'Busca direta' : 'Gmail'} · ${escape(job.source)}</span>
+  <div class="job-top"><span class="badge ${job.channel === 'direct' ? 'direct' : 'mail'}">${escape(channelNames[job.channel] || job.channel)} · ${escape(job.source)}</span>
   <span class="stage ${job.applied ? 'applied' : ''}">${job.applied ? 'Candidatura registrada' : 'A considerar'}</span></div>
   <h3>${inactive ? escape(job.title) : '<a href="' + escape(job.url) + '" target="_blank" rel="noopener noreferrer">' + escape(job.title) + '</a>'}</h3>
   <p class="company">${escape(company)}</p>
@@ -108,7 +109,7 @@ function statsLinks(stats) {
   `<a class="metric" href="${href}"><strong>${number.format(total || 0)}</strong><span>${label}</span></a>`
  ).join('');
 }
-export function panel({ jobs, total, stats, lastSync, checks, filters, result, saved }) {
+export function panel({ jobs, total, stats, lastSync, gmailError, checks, filters, result, saved }) {
  const visible = jobs.slice(0, pageSize);
  const start = visible.length ? filters.page * pageSize + 1 : 0;
  const end = start ? start + visible.length - 1 : 0;
@@ -124,6 +125,7 @@ export function panel({ jobs, total, stats, lastSync, checks, filters, result, s
   <div class="intro"><h1>Minhas vagas</h1><p>Encontre oportunidades e acompanhe suas candidaturas.</p></div>
   <nav class="metrics" aria-label="Resumo das vagas">${statsLinks(stats)}</nav>
   ${result || saved ? '<p class="feedback" role="status">' + escape(result || 'Candidatura atualizada.') + '</p>' : ''}
+  ${gmailError === 'authorization' ? '<p class="feedback" role="status">Gmail desconectado. Autorize novamente para receber os próximos alertas do LinkedIn, Indeed e InfoJobs.</p>' : ''}
   <div class="layout">
   <section class="feed" id="vagas" aria-labelledby="feed-title">
    <div class="feed-title"><h2 id="feed-title">Oportunidades</h2><span>${number.format(total)} ${total === 1 ? 'vaga' : 'vagas'}</span></div>
@@ -141,10 +143,24 @@ export function panel({ jobs, total, stats, lastSync, checks, filters, result, s
   </section>
   <aside class="monitor" aria-labelledby="monitor-title">
     <h2 id="monitor-title">Monitoramento</h2>
-    <dl class="monitor-summary"><div><dt>Alertas do Gmail</dt><dd>${lastSync
+    <dl class="monitor-summary"><div><dt>Alertas do Gmail</dt><dd>${gmailError === 'unavailable' ? 'A última tentativa falhou. ' : ''}${lastSync
       ? 'Última consulta ao Gmail em ' + escape(formatDate(lastSync)) : 'Aguardando a primeira consulta ao Gmail'}</dd></div>
     <div><dt>Busca direta</dt><dd>${latestDirect ? 'Última consulta em ' + escape(formatDate(latestDirect)) : 'Aguardando a primeira consulta'}</dd></div></dl>
     <details class="sources" open><summary>Fontes de busca direta</summary><ul>${sourceRows(checks)}</ul></details>
+    <div class="track"><form method="post" action="/gmail"><button>Consultar Gmail agora</button></form></div>
+    <details class="track"><summary>Salvar uma vaga pelo link</summary>
+     <div class="job-actions">
+      <a href="https://www.linkedin.com/jobs/search/?keywords=desenvolvedor%20junior&amp;location=Brasil&amp;f_TPR=r86400" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+      <a href="https://br.indeed.com/jobs?q=desenvolvedor+j%C3%BAnior&amp;fromage=1" target="_blank" rel="noopener noreferrer">Indeed</a>
+      <a href="https://www.infojobs.com.br/vagas-de-emprego.aspx" target="_blank" rel="noopener noreferrer">InfoJobs</a>
+     </div>
+     <form method="post" action="/import">
+      <label>Link da vaga<input type="url" name="url" required maxlength="3000" placeholder="https://…"></label>
+      <label>Cargo<input name="title" required maxlength="180"></label>
+      <label>Empresa (opcional)<input name="company" maxlength="100"></label>
+      <button>Salvar vaga</button>
+     </form>
+    </details>
   </aside></div>
  </main></body></html>`;
 }

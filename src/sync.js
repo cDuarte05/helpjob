@@ -1,7 +1,8 @@
-import { accessToken, extract, google } from './gmail.js';
+import { accessToken, alertQuery, extract, google } from './gmail.js';
 import { vacancies } from './jobs.js';
 
 const windowMs = 15 * 86400 * 1000;
+const parserVersion = 2;
 const lock = 'gmail-lease';
 export async function synchronize(env) {
  if (!env.GMAIL_ACCOUNT || !env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.GOOGLE_REFRESH_TOKEN) return;
@@ -20,9 +21,10 @@ export async function synchronize(env) {
   const label = env.GMAIL_LABEL || 'HelpJob';
   if (!/^[A-Za-z0-9_-]+$/.test(label)) throw Error('Marcador Gmail inválido.');
   const saved = await db.prepare("SELECT value FROM state WHERE key='gmail-cursor'").first('value');
-  const cursor = saved ? JSON.parse(saved) : null;
+  const stored = saved ? JSON.parse(saved) : null;
+  const cursor = stored?.queryVersion === 2 ? stored : null;
   const start = cursor?.start ?? Math.floor(cutoff / 1000);
-  const query = new URLSearchParams({ q: 'after:' + start + ' label:' + label, maxResults: '8' });
+  const query = new URLSearchParams({ q: alertQuery(start, label), maxResults: '8' });
   if (cursor?.page) query.set('pageToken', cursor.page);
   let page;
   try { page = await google('/messages?' + query, token); }
@@ -33,8 +35,8 @@ export async function synchronize(env) {
   }
   const ids = (page.messages || []).map(message => message.id);
   const seen = ids.length ? (await db.prepare(
-   'SELECT id FROM messages WHERE id IN (' + ids.map(() => '?').join(',') + ')'
-  ).bind(...ids).all()).results : [];
+   'SELECT id FROM messages WHERE parser_version=? AND id IN (' + ids.map(() => '?').join(',') + ')'
+  ).bind(parserVersion, ...ids).all()).results : [];
   const known = new Set(seen.map(record => record.id));
   const writes = [];
   for (const id of ids.filter(id => !known.has(id))) {
@@ -47,14 +49,21 @@ export async function synchronize(env) {
    for (const job of jobs) writes.push(db.prepare(
     'INSERT OR IGNORE INTO jobs (id,title,company,location,model,source,url,reason,keywords,discovered_at) VALUES (?,?,?,?,?,?,?,?,?,?)'
    ).bind(job.id, job.title, job.company, job.location, job.model, job.source, job.url, job.reason, JSON.stringify(job.keywords), receivedAt));
-   writes.push(db.prepare('INSERT OR IGNORE INTO messages VALUES (?,?)').bind(id, receivedAt));
+   writes.push(db.prepare(
+    'INSERT INTO messages (id,seen_at,parser_version) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET parser_version=excluded.parser_version'
+   ).bind(id, receivedAt, parserVersion));
   }
   writes.push(db.prepare('DELETE FROM messages WHERE seen_at < ?').bind(cutoff));
   writes.push(page.nextPageToken
-   ? db.prepare("INSERT INTO state VALUES ('gmail-cursor',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(JSON.stringify({ start, page: page.nextPageToken }))
+   ? db.prepare("INSERT INTO state VALUES ('gmail-cursor',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(JSON.stringify({ queryVersion: 2, start, page: page.nextPageToken }))
    : db.prepare("DELETE FROM state WHERE key='gmail-cursor'"));
   writes.push(db.prepare("INSERT INTO state VALUES ('last-sync',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(String(now)));
+  writes.push(db.prepare("DELETE FROM state WHERE key='gmail-error'"));
   await db.batch(writes);
+ } catch (error) {
+  await db.prepare("INSERT INTO state VALUES ('gmail-error',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+   .bind(error.needsAuthorization ? 'authorization' : 'unavailable').run();
+  throw error;
  } finally {
   await db.prepare('DELETE FROM state WHERE key=? AND value=?').bind(lock, lease).run();
  }

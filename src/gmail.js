@@ -7,8 +7,18 @@ export async function accessToken(env) {
    refresh_token: env.GOOGLE_REFRESH_TOKEN, grant_type: 'refresh_token'
   })
  });
- if (!response.ok) throw Error('OAuth do Gmail: HTTP ' + response.status);
+ if (!response.ok) {
+  const detail = await response.json().catch(() => ({}));
+  const error = Error('OAuth do Gmail: HTTP ' + response.status);
+  error.needsAuthorization = ['invalid_grant', 'invalid_client', 'unauthorized_client'].includes(detail.error);
+  throw error;
+ }
  return (await response.json()).access_token;
+}
+export function alertQuery(start, label) {
+ const trusted = '{from:jobalerts-noreply@linkedin.com from:jobs-noreply@linkedin.com}';
+ const otherAlerts = '{from:no-reply@indeed.com from:indeedmail.com from:info@infojobs.com.br} {subject:vaga subject:vagas subject:job subject:jobs subject:alerta subject:alert}';
+ return 'after:' + start + ' {label:' + label + ' (' + trusted + ') (' + otherAlerts + ')}';
 }
 export async function google(path, token) {
  const response = await fetch(gmail + path, { headers: { Authorization: 'Bearer ' + token } });

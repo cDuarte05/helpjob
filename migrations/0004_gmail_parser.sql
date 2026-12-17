@@ -1,0 +1,1 @@
+ALTER TABLE messages ADD COLUMN parser_version INTEGER NOT NULL DEFAULT 1;
