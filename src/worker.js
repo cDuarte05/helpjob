@@ -1,6 +1,7 @@
 import { notify, synchronize } from './sync.js';
 import { synchronizeDirect } from './direct.js';
 import { jobLink } from './jobs.js';
+import { portalCron, synchronizePortals } from './jsearch.js';
 import { filterUrl, jobFilters, pageSize, panel, readFilters, visibleJob } from './panel.js';
 
 const headers = {
@@ -47,6 +48,18 @@ export default {
    catch { message = 'A consulta ao Gmail falhou. Confira o aviso em Monitoramento.'; }
    await notify(env);
    return new Response(null, { status: 303, headers: { ...headers, Location: filterUrl({ channel: 'gmail' }, { consulta: message }) } });
+  }
+  if (request.method === 'POST' && url.pathname === '/portals') {
+   if (request.headers.get('Origin') !== url.origin) return new Response('Origem inválida.', { status: 403, headers });
+   const report = await synchronizePortals(env);
+   const messages = {
+    'unconfigured': 'A busca nos portais está aguardando a chave do JSearch.',
+    'already-checked': 'O horário de busca atual já foi usado. A próxima consulta roda automaticamente.',
+    'ok': report.portal + ': ' + report.matches + ' vaga(s) compatível(is) encontradas.',
+    'error': report.portal + ': não foi possível consultar o JSearch neste horário.'
+   };
+   if (report.status === 'ok') await notify(env);
+   return new Response(null, { status: 303, headers: { ...headers, Location: filterUrl({ channel: 'direct' }, { consulta: messages[report.status] }) } });
   }
   if (request.method === 'POST' && url.pathname === '/import') {
    if (request.headers.get('Origin') !== url.origin) return new Response('Origem inválida.', { status: 403, headers });
@@ -104,6 +117,7 @@ export default {
   ]);
   return new Response(panel({
    jobs: list.results, total, stats, lastSync, gmailError, checks: checks.results, filters,
+   portalsEnabled: !!env.JSEARCH_API_KEY?.trim(),
    result: url.searchParams.get('consulta')?.slice(0, 180), saved: url.searchParams.get('salvo') === '1'
   }), {
    headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' }
@@ -111,7 +125,8 @@ export default {
  },
  async scheduled(event, env) {
   try {
-   if (event.cron === '7,22,37,52 * * * *') await synchronizeDirect(env);
+   if (event.cron === portalCron) await synchronizePortals(env, event.scheduledTime);
+   else if (event.cron === '7,22,37,52 * * * *') await synchronizeDirect(env);
    else await synchronize(env);
   }
   finally { await notify(env); }

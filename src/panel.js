@@ -1,4 +1,5 @@
 import { sourceUrl, sources } from './direct.js';
+import { portals } from './jsearch.js';
 
 const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
 const number = new Intl.NumberFormat('pt-BR');
@@ -65,6 +66,7 @@ function card(job, filters) {
   <h3>${inactive ? escape(job.title) : '<a href="' + escape(job.url) + '" target="_blank" rel="noopener noreferrer">' + escape(job.title) + '</a>'}</h3>
   <p class="company">${escape(company)}</p>
   <ul class="facts"><li>${escape(job.model)}</li><li>${escape(job.location)}</li></ul>
+  ${job.published_at ? '<time>Publicada em ' + escape(formatDate(job.published_at)) + '</time>' : ''}
   <p class="reason">${escape(job.reason)}</p>
   ${tags.length ? '<ul class="tags" aria-label="Palavras-chave">' + tags.map(term => '<li>' + escape(term) + '</li>').join('') + '</ul>' : ''}
   <div class="job-actions">
@@ -109,7 +111,7 @@ function statsLinks(stats) {
   `<a class="metric" href="${href}"><strong>${number.format(total || 0)}</strong><span>${label}</span></a>`
  ).join('');
 }
-export function panel({ jobs, total, stats, lastSync, gmailError, checks, filters, result, saved }) {
+export function panel({ jobs, total, stats, lastSync, gmailError, checks, filters, result, saved, portalsEnabled }) {
  const visible = jobs.slice(0, pageSize);
  const start = visible.length ? filters.page * pageSize + 1 : 0;
  const end = start ? start + visible.length - 1 : 0;
@@ -147,6 +149,13 @@ export function panel({ jobs, total, stats, lastSync, gmailError, checks, filter
       ? 'Última consulta ao Gmail em ' + escape(formatDate(lastSync)) : 'Aguardando a primeira consulta ao Gmail'}</dd></div>
     <div><dt>Busca direta</dt><dd>${latestDirect ? 'Última consulta em ' + escape(formatDate(latestDirect)) : 'Aguardando a primeira consulta'}</dd></div></dl>
     <details class="sources" open><summary>Fontes de busca direta</summary><ul>${sourceRows(checks)}</ul></details>
+    <details class="track" open><summary>LinkedIn, Indeed e InfoJobs via JSearch</summary>
+     ${portalsEnabled ? '<ul class="facts">' + portals.map(portal => {
+      const check = checks.find(item => item.source_id === portal.id);
+      return '<li class="source-status">' + escape(portal.name + ' · ' + sourceStatus(check)[1]) + '</li>';
+     }).join('') + '</ul><form method="post" action="/portals"><button>Consultar portais agora</button></form>'
+      : '<p class="source-status">Aguardando configuração da chave gratuita.</p>'}
+    </details>
     <div class="track"><form method="post" action="/gmail"><button>Consultar Gmail agora</button></form></div>
     <details class="track"><summary>Salvar uma vaga pelo link</summary>
      <div class="job-actions">

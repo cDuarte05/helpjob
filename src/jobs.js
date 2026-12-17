@@ -1,6 +1,6 @@
 const portals = {
  'linkedin.com': ['LinkedIn', /^\/(?:comm\/)?jobs\/(?:view|collections\/[^/]+\/view)\/(?:[^/]*-)?(\d+)\/?$/i],
- 'indeed.com': ['Indeed', /^\/(?:viewjob|m\/viewjob|rc\/clk|pagead\/clk|company\/[^/]+\/jobs\/[^/]+)\/?$/i],
+ 'indeed.com': ['Indeed', /^\/(?:viewjob|m\/viewjob|rc\/clk|pagead\/clk|company\/[^/]+\/jobs\/[^/]+|jobs|q-[^/]+-vagas\.html)\/?$/i],
  'infojobs.com.br': ['InfoJobs', /__([0-9]+)\.aspx$/i]
 };
 export function jobLink(raw) {
@@ -8,6 +8,10 @@ export function jobLink(raw) {
  try { url = new URL(raw); } catch { return null; }
  if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
  const host = url.hostname;
+ if (/^[a-z0-9-]+\.pandape\.infojobs\.com\.br$/i.test(host)) {
+  const ref = /^\/Detail\/(\d+)\/?$/i.exec(url.pathname)?.[1];
+  return ref ? { id: 'InfoJobs:pandape:' + host + ':' + ref, source: 'InfoJobs', url: url.origin + '/Detail/' + ref } : null;
+ }
  for (const [domain, [source, path]] of Object.entries(portals)) {
   if (host !== domain && !host.endsWith('.' + domain)) continue;
   const match = path.exec(url.pathname);

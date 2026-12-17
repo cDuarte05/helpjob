@@ -8,7 +8,11 @@ O painel consulta, independentemente do Gmail, os murais públicos de Sezzle, Ag
 
 Também consulta as APIs públicas dos portais [Jobicy](https://jobicy.com/jobs-rss-feed) e [Himalayas](https://himalayas.app/api) para desenvolvimento e suporte técnico remotos acessíveis do Brasil. As consultas avançam página por página e os links voltam aos portais. Quando o provedor informa expiração ou fechamento, a vaga deixa a lista ativa e o registro de candidatura pode ser mantido no painel.
 
-Alertas do LinkedIn, Indeed e InfoJobs continuam chegando via Gmail. A busca direta tem a cobertura das fontes listadas no painel e não consulta o índice completo desses portais. O deduplicador usa o identificador de cada fonte, e um anúncio republicado por outra fonte pode aparecer duas vezes.
+### LinkedIn, Indeed e InfoJobs sem e-mail
+
+Ative o plano Free do [JSearch](https://www.openwebninja.com/api/jsearch) e configure a chave `JSEARCH_API_KEY` como segredo do Worker. O HelpJob consulta o índice público de empregos, com busca para o Brasil e janela de sete dias. A consulta favorece um portal por vez e só inclui anúncios com link reconhecido daquele portal. A cobertura depende dos anúncios que o provedor indexa.
+
+São até seis consultas de uma página por dia e 186 em um mês de 31 dias, abaixo das 200 consultas mensais do plano gratuito. O botão **Consultar portais agora** usa a consulta do horário vigente se ela ainda estiver disponível. O HelpJob filtra as oportunidades e usa o identificador do portal para evitar repetir avisos, inclusive quando o anúncio já chegou por e-mail. O histórico é privado e não inclui cópias da descrição.
 
 O HelpJob também procura alertas de remetentes conhecidos desses portais mesmo se o marcador não for aplicado. Em **Monitoramento**, o botão **Consultar Gmail agora** permite buscar uma página de alertas. Se o Gmail pedir nova autorização, o painel mostra o aviso. Em **Salvar uma vaga pelo link**, é possível registrar uma vaga manualmente e evitar duplicatas pelo identificador original.
 
